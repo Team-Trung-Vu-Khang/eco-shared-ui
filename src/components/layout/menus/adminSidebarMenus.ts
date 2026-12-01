@@ -2612,4 +2612,15 @@ export const menuEcoSystemAdminGroups: MenuSection[] = [
       // },
     ],
   },
+  {
+    title: "Cấu hình hệ thống",
+    items: [
+      {
+        id: "terms",
+        href: "/terms",
+        icon: FileText,
+        label: "Điều khoản sử dụng",
+      },
+    ],
+  },
 ];
