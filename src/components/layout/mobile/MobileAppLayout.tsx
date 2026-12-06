@@ -1,5 +1,5 @@
-import { useEffect, type ElementType, type ReactNode } from "react";
-import { Sprout } from "lucide-react";
+import { useEffect, useMemo, type ElementType, type ReactNode } from "react";
+import { ArrowLeft, Sprout } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
 import {
@@ -15,7 +15,11 @@ import {
   getActiveNavHref,
   type MobileNavItem,
 } from "./mobileNav";
-import { MobileNavProvider } from "./mobileNavContext";
+import {
+  MobileHeaderProvider,
+  MobileNavProvider,
+  useMobileHeaderContext,
+} from "./mobileNavContext";
 import { ModuleSwitcher, type ModuleSwitcherProps } from "../ModuleSwitcher";
 
 export interface MobileAppLayoutProps {
@@ -40,6 +44,14 @@ export interface MobileAppLayoutProps {
   hideHeader?: boolean;
   /** Hàm điều kiện kiểm tra ẩn header theo pathname */
   shouldHideHeader?: (location: string) => boolean;
+  /** Danh sách pattern/prefix route ẩn bottom navigation (vd: ["*\/create", "*\/edit"] hoặc RegExp) */
+  hiddenNavRoutes?: (string | RegExp)[];
+  /** Hàm điều kiện kiểm tra ẩn bottom navigation theo pathname */
+  shouldHideBottomNav?: (location: string) => boolean;
+  /** Tự động hiện nút Quay lại ở header khi ở sub-page (không phải tab gốc). Mặc định true */
+  autoSubpageBack?: boolean;
+  /** Đường dẫn fallback khi bấm Quay lại mà không có history */
+  backFallbackHref?: string;
   /** Danh sách các route/tiền tố bổ sung cần loại trừ khỏi sidebar profile mobile */
   extraExcludedPaths?: string[];
   /** Tuỳ chỉnh className cho thẻ main */
@@ -48,8 +60,52 @@ export interface MobileAppLayoutProps {
   pollWhenEmpty?: boolean;
 }
 
+function normalizePath(path: string): string {
+  const clean = path.split("?")[0].split("#")[0].trim() || "/";
+  return clean.length > 1 && clean.endsWith("/") ? clean.slice(0, -1) : clean;
+}
+
+function matchesRoutePattern(
+  location: string,
+  pattern: string | RegExp,
+): boolean {
+  const normalized = normalizePath(location);
+  if (pattern instanceof RegExp) {
+    return pattern.test(normalized);
+  }
+  const trimmed = pattern.trim();
+  if (!trimmed) return false;
+  if (trimmed.includes("*")) {
+    const escaped = trimmed
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, ".*");
+    return new RegExp(`^${escaped}$`).test(normalized);
+  }
+  const normalizedPattern = normalizePath(trimmed);
+  if (normalizedPattern === "/") {
+    return normalized === "/";
+  }
+  return (
+    normalized === normalizedPattern ||
+    normalized.startsWith(`${normalizedPattern}/`)
+  );
+}
+
 /** Giao diện mobile: header gọn + bottom navigation, thay cho sidebar */
 export function MobileAppLayout(props: MobileAppLayoutProps) {
+  const [location] = useLocation();
+  const { shouldHideBottomNav, hiddenNavRoutes } = props;
+
+  const isBottomNavHidden = useMemo(() => {
+    if (shouldHideBottomNav?.(location)) return true;
+    if (
+      hiddenNavRoutes?.some((pattern) => matchesRoutePattern(location, pattern))
+    ) {
+      return true;
+    }
+    return false;
+  }, [location, hiddenNavRoutes, shouldHideBottomNav]);
+
   return (
     <WorkspaceProvider
       feature={props.workspaceFeature}
@@ -58,8 +114,14 @@ export function MobileAppLayout(props: MobileAppLayoutProps) {
       <MobileNavProvider
         navItems={props.navItems}
         extraExcludedPaths={props.extraExcludedPaths}
+        isBottomNavHidden={isBottomNavHidden}
       >
-        <MobileAppLayoutContent {...props} />
+        <MobileHeaderProvider>
+          <MobileAppLayoutContent
+            {...props}
+            isBottomNavHidden={isBottomNavHidden}
+          />
+        </MobileHeaderProvider>
       </MobileNavProvider>
     </WorkspaceProvider>
   );
@@ -87,19 +149,26 @@ function MobileAppLayoutContent({
   ignoredHeaderRoutes = DEFAULT_IGNORED_HEADER_ROUTES,
   hideHeader = false,
   shouldHideHeader,
+  autoSubpageBack = true,
+  backFallbackHref = MOBILE_HOME_PATH,
   mainClassName,
-}: MobileAppLayoutProps) {
-  const [location] = useLocation();
+  isBottomNavHidden,
+}: MobileAppLayoutProps & { isBottomNavHidden: boolean }) {
+  const [location, setLocation] = useLocation();
   const { user } = useAuth();
   const { currentWorkspace, feature } = useWorkspace();
+  const headerCtx = useMobileHeaderContext();
 
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [location]);
 
+  const normalizedLocation = normalizePath(location);
+
   const isHeaderIgnored =
     hideHeader ||
-    shouldHideHeader?.(location) ||
+    Boolean(headerCtx?.config.hideAppHeader) ||
+    Boolean(shouldHideHeader?.(location)) ||
     Boolean(
       ignoredHeaderRoutes?.some((route) => {
         if (route === "/" || route === "") {
@@ -108,6 +177,39 @@ function MobileAppLayoutContent({
         return location === route || location.startsWith(`${route}/`);
       }),
     );
+
+  const isRootTab = useMemo(() => {
+    if (normalizedLocation === "/" || normalizedLocation === MOBILE_HOME_PATH) {
+      return true;
+    }
+    return navItems.some(
+      (item) => normalizePath(item.href) === normalizedLocation,
+    );
+  }, [navItems, normalizedLocation]);
+
+  const showBackButton =
+    headerCtx?.config.showBack !== undefined
+      ? headerCtx.config.showBack
+      : autoSubpageBack && !isRootTab;
+
+  const hasCustomTitle = Boolean(headerCtx?.config.hasCustomTitle);
+
+  const handleBack = () => {
+    const customOnBack = headerCtx?.onBackRef.current;
+    if (customOnBack) {
+      customOnBack();
+      return;
+    }
+    if (headerCtx?.config.backHref) {
+      setLocation(headerCtx.config.backHref);
+      return;
+    }
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      window.history.back();
+      return;
+    }
+    setLocation(backFallbackHref);
+  };
 
   const roles = (user?.roles ??
     (user?.role ? [user.role].flat() : [])) as string[];
@@ -141,129 +243,164 @@ function MobileAppLayoutContent({
   const activeHref = getActiveNavHref(navItems, location);
 
   return (
-    <div className="min-h-dvh bg-slate-50">
+    <div className="min-h-dvh bg-slate-50 overflow-x-clip">
       {!isHeaderIgnored && (
-        <header className="sticky top-0 z-40 flex min-h-14 items-center py-1.5 gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <BrandIcon className="h-5 w-5" />
-          </div>
+        <header className="sticky top-0 z-40 flex min-h-14 items-center gap-2.5 border-b border-slate-200 bg-white/95 px-3 py-1.5 backdrop-blur">
+          {showBackButton ? (
+            <button
+              type="button"
+              onClick={handleBack}
+              aria-label="Quay lại"
+              data-testid="mobile-header-back"
+              className="flex h-11 w-11 -ml-1 shrink-0 items-center justify-center rounded-xl text-slate-700 transition-colors hover:bg-slate-100 active:scale-95 active:bg-slate-200"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+          ) : (
+            <div className="ml-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <BrandIcon className="h-5 w-5" />
+            </div>
+          )}
+
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold leading-tight text-slate-900">
-              {brandTitle}
-            </p>
-            {brandSubtitle ? (
-              <p className="truncate text-xs text-slate-500">{brandSubtitle}</p>
-            ) : (
+            <div
+              ref={headerCtx?.setTitleSlotEl}
+              className={hasCustomTitle ? "min-w-0" : "hidden"}
+            />
+            {!hasCustomTitle && (
               <>
-                {adminLabel && (
-                  <p className="truncate text-xs font-medium text-primary">
-                    {adminLabel}
-                  </p>
-                )}
-                <p className="truncate text-xs text-slate-500">
-                  {workspaceLabel}
+                <p className="truncate text-sm font-bold leading-tight text-slate-900">
+                  {brandTitle}
                 </p>
+                {brandSubtitle ? (
+                  <p className="truncate text-xs text-slate-500">
+                    {brandSubtitle}
+                  </p>
+                ) : (
+                  <>
+                    {adminLabel && (
+                      <p className="truncate text-xs font-medium text-primary">
+                        {adminLabel}
+                      </p>
+                    )}
+                    <p className="truncate text-xs text-slate-500">
+                      {workspaceLabel}
+                    </p>
+                  </>
+                )}
               </>
             )}
           </div>
-          {headerActions}
-          {moduleSwitcher && <ModuleSwitcher {...moduleSwitcher} />}
+
+          <div
+            ref={headerCtx?.setRightSlotEl}
+            className="flex shrink-0 items-center gap-1"
+          />
+          {!hasCustomTitle && headerActions}
+          {!hasCustomTitle && moduleSwitcher && (
+            <ModuleSwitcher {...moduleSwitcher} />
+          )}
         </header>
       )}
 
       {/* Chừa chỗ cho thanh điều hướng + vùng an toàn (thanh home iOS) */}
       <main
         className={cn(
-          "min-w-0 pb-[calc(5.5rem+env(safe-area-inset-bottom))]",
-          isHeaderIgnored ? "pt-0 px-0" : "px-4 pt-4",
+          "min-w-0",
+          isBottomNavHidden
+            ? "pb-[max(1rem,env(safe-area-inset-bottom))]"
+            : "pb-[calc(5.5rem+env(safe-area-inset-bottom))]",
+          isHeaderIgnored ? "pt-0 px-0" : "px-4 pt-3.5",
           mainClassName,
         )}
       >
         {children}
       </main>
 
-      <nav
-        aria-label="Điều hướng chính"
-        className="fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.08)]"
-      >
-        <ul
-          className="grid h-[4.5rem] items-stretch px-2"
-          style={{
-            gridTemplateColumns: `repeat(${Math.max(navItems.length, 1)}, minmax(0, 1fr))`,
-          }}
+      {!isBottomNavHidden && (
+        <nav
+          aria-label="Điều hướng chính"
+          className="fixed inset-x-0 bottom-0 z-40 rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_rgba(15,23,42,0.08)]"
         >
-          {navItems.map((item) => {
-            const isActive = item.href === activeHref;
-            const Icon = item.icon;
+          <ul
+            className="grid h-[4.5rem] items-stretch px-2"
+            style={{
+              gridTemplateColumns: `repeat(${Math.max(navItems.length, 1)}, minmax(0, 1fr))`,
+            }}
+          >
+            {navItems.map((item) => {
+              const isActive = item.href === activeHref;
+              const Icon = item.icon;
 
-            if (item.isPrimary) {
+              if (item.isPrimary) {
+                return (
+                  <li
+                    key={item.href}
+                    className="flex items-center justify-center"
+                  >
+                    <Link
+                      href={item.href}
+                      aria-label={item.label}
+                      aria-current={isActive ? "page" : undefined}
+                      className="relative -top-3 flex flex-col items-center justify-center gap-1 group active:scale-90 transition-transform"
+                    >
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-white shadow-lg shadow-primary/35 ring-4 ring-white transition-all group-active:scale-95">
+                        <Icon className="h-6 w-6 stroke-[2.5]" />
+                      </div>
+                      <span
+                        className={cn(
+                          "line-clamp-1 max-w-full px-0.5 text-center text-[10px] leading-tight",
+                          isActive
+                            ? "text-primary font-bold"
+                            : "text-slate-600 font-medium",
+                        )}
+                      >
+                        {item.label}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              }
+
               return (
-                <li
-                  key={item.href}
-                  className="flex items-center justify-center"
-                >
+                <li key={item.href} className="flex">
                   <Link
                     href={item.href}
                     aria-label={item.label}
                     aria-current={isActive ? "page" : undefined}
-                    className="relative -top-3 flex flex-col items-center justify-center gap-1 group active:scale-90 transition-transform"
+                    className={cn(
+                      "relative flex w-full flex-col items-center justify-center gap-1 transition-colors active:scale-95",
+                      isActive ? "text-primary" : "text-slate-500",
+                    )}
                   >
-                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-white shadow-lg shadow-primary/35 ring-4 ring-white transition-all group-active:scale-95">
-                      <Icon className="h-6 w-6 stroke-[2.5]" />
-                    </div>
+                    <Icon
+                      className="h-6 w-6"
+                      strokeWidth={isActive ? 2.4 : 1.6}
+                      fill={isActive ? "currentColor" : "none"}
+                      fillOpacity={isActive ? 0.15 : 0}
+                    />
                     <span
                       className={cn(
-                        "line-clamp-1 max-w-full px-0.5 text-center text-[10px] leading-tight",
-                        isActive
-                          ? "text-primary font-bold"
-                          : "text-slate-600 font-medium",
+                        "line-clamp-1 max-w-full px-0.5 text-center text-[11px] leading-tight",
+                        isActive ? "font-bold" : "font-medium",
                       )}
                     >
                       {item.label}
                     </span>
+                    {/* Gạch chân dưới tab đang chọn */}
+                    <span
+                      className={cn(
+                        "absolute bottom-1.5 h-[3px] rounded-full bg-primary transition-all duration-300",
+                        isActive ? "w-8 opacity-100" : "w-0 opacity-0",
+                      )}
+                    />
                   </Link>
                 </li>
               );
-            }
-
-            return (
-              <li key={item.href} className="flex">
-                <Link
-                  href={item.href}
-                  aria-label={item.label}
-                  aria-current={isActive ? "page" : undefined}
-                  className={cn(
-                    "relative flex w-full flex-col items-center justify-center gap-1 transition-colors active:scale-95",
-                    isActive ? "text-primary" : "text-slate-500",
-                  )}
-                >
-                  <Icon
-                    className="h-6 w-6"
-                    strokeWidth={isActive ? 2.4 : 1.6}
-                    fill={isActive ? "currentColor" : "none"}
-                    fillOpacity={isActive ? 0.15 : 0}
-                  />
-                  <span
-                    className={cn(
-                      "line-clamp-1 max-w-full px-0.5 text-center text-[11px] leading-tight",
-                      isActive ? "font-bold" : "font-medium",
-                    )}
-                  >
-                    {item.label}
-                  </span>
-                  {/* Gạch chân dưới tab đang chọn */}
-                  <span
-                    className={cn(
-                      "absolute bottom-1.5 h-[3px] rounded-full bg-primary transition-all duration-300",
-                      isActive ? "w-8 opacity-100" : "w-0 opacity-0",
-                    )}
-                  />
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
+            })}
+          </ul>
+        </nav>
+      )}
     </div>
   );
 }

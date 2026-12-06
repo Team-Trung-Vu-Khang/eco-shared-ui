@@ -1,7 +1,24 @@
 import React from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Search, Loader2, Eye, Pencil, Trash2, Copy, Workflow } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Search,
+  Loader2,
+  Eye,
+  Pencil,
+  Trash2,
+  Copy,
+  Workflow,
+  MoreVertical,
+  ChevronRight,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { TableControllerReturn } from "./useTableController";
 import type { Column } from "./types";
@@ -9,6 +26,8 @@ import type { Column } from "./types";
 interface MobileCardListViewProps<T extends { id: string | number }> {
   controller: TableControllerReturn<T>;
 }
+
+const SECONDARY_SKIP_AUTO_KEYS = new Set(["id", "stt", "image", "avatar"]);
 
 export function MobileCardListView<T extends { id: string | number }>({
   controller,
@@ -23,6 +42,7 @@ export function MobileCardListView<T extends { id: string | number }>({
     toggleSelect,
     clearFilters,
     renderCellValue,
+    runAfterMenuClose,
     onView,
     onEdit,
     onDuplicate,
@@ -36,9 +56,9 @@ export function MobileCardListView<T extends { id: string | number }>({
 
   if (loading) {
     return (
-      <div className="flex min-h-[300px] flex-col items-center justify-center rounded-2xl border border-border bg-card p-6 shadow-xs">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground mb-2" />
-        <span className="text-sm text-muted-foreground font-medium">
+      <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-border bg-card p-6 shadow-xs">
+        <Loader2 className="mb-2 h-6 w-6 animate-spin text-muted-foreground" />
+        <span className="text-sm font-medium text-muted-foreground">
           Đang tải dữ liệu...
         </span>
       </div>
@@ -47,19 +67,19 @@ export function MobileCardListView<T extends { id: string | number }>({
 
   if (currentPaginatedData.length === 0) {
     return (
-      <div className="flex min-h-[300px] flex-col items-center justify-center rounded-2xl border border-border bg-card p-6 text-center shadow-xs">
-        <Search className="w-10 h-10 mb-2 opacity-20 text-muted-foreground" />
+      <div className="flex min-h-[260px] flex-col items-center justify-center rounded-2xl border border-border bg-card p-6 text-center shadow-xs">
+        <Search className="mb-2 h-10 w-10 text-muted-foreground opacity-20" />
         <p className="text-sm font-semibold text-foreground">
           Không tìm thấy dữ liệu phù hợp
         </p>
-        <p className="text-xs text-muted-foreground mt-0.5">
+        <p className="mt-0.5 text-xs text-muted-foreground">
           Thử tìm kiếm với từ khóa khác hoặc xóa bộ lọc
         </p>
         <Button
           variant="outline"
           size="sm"
           onClick={clearFilters}
-          className="mt-3 rounded-xl text-xs font-semibold"
+          className="mt-3 h-9 rounded-xl text-xs font-semibold"
         >
           Xóa tất cả bộ lọc
         </Button>
@@ -69,24 +89,42 @@ export function MobileCardListView<T extends { id: string | number }>({
 
   // Phân loại cột cho Card mặc định
   const visibleColList = columns.filter((c) => visibleColumns.has(c.key));
+  const hasExplicitPriority = visibleColList.some(
+    (c) => c.mobilePriority !== undefined,
+  );
 
   const primaryCol =
     visibleColList.find((c) => c.mobilePriority === "primary") ||
+    visibleColList.find(
+      (c) =>
+        !["id", "stt", "code", "image", "avatar", "status"].includes(c.key) &&
+        c.mobilePriority !== "hidden",
+    ) ||
     visibleColList[0];
 
-  const badgeCol = visibleColList.find((c) => c.mobilePriority === "badge");
+  const badgeCol =
+    visibleColList.find((c) => c.mobilePriority === "badge") ||
+    visibleColList.find(
+      (c) => c.key === "status" && c.mobilePriority !== "hidden",
+    );
 
-  const secondaryCols = visibleColList
+  const rawSecondaryCols = visibleColList
     .filter(
       (c) =>
         c.key !== primaryCol?.key &&
         c.key !== badgeCol?.key &&
-        c.mobilePriority !== "hidden",
+        c.mobilePriority !== "hidden" &&
+        (hasExplicitPriority || !SECONDARY_SKIP_AUTO_KEYS.has(c.key)),
     )
     .sort((a, b) => (a.mobileOrder ?? 999) - (b.mobileOrder ?? 999));
 
+  // Nếu trang chưa cấu hình mobilePriority, giới hạn 4 trường phụ để card luôn thoáng
+  const secondaryCols = hasExplicitPriority
+    ? rawSecondaryCols
+    : rawSecondaryCols.slice(0, 4);
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {currentPaginatedData.map((row) => {
         const isSelected = selectedRows.has(row.id);
 
@@ -115,48 +153,69 @@ export function MobileCardListView<T extends { id: string | number }>({
           );
         }
 
-        // 2. Mặc định: Tự động render Card thông minh
+        // 2. Mặc định: Render Card gọn với lưới 2 cột micro-label và menu ⋮
         const rowRecord = row as Record<string, unknown>;
         const primaryVal = primaryCol
-          ? primaryCol.render
-            ? primaryCol.render(rowRecord[primaryCol.key], row)
-            : renderCellValue(rowRecord[primaryCol.key])
+          ? primaryCol.mobileRender
+            ? primaryCol.mobileRender(rowRecord[primaryCol.key], row)
+            : primaryCol.render
+              ? primaryCol.render(rowRecord[primaryCol.key], row)
+              : renderCellValue(rowRecord[primaryCol.key])
           : null;
 
         const badgeVal = badgeCol
-          ? badgeCol.render
-            ? badgeCol.render(rowRecord[badgeCol.key], row)
-            : renderCellValue(rowRecord[badgeCol.key])
+          ? badgeCol.mobileRender
+            ? badgeCol.mobileRender(rowRecord[badgeCol.key], row)
+            : badgeCol.render
+              ? badgeCol.render(rowRecord[badgeCol.key], row)
+              : renderCellValue(rowRecord[badgeCol.key])
           : null;
 
         const extraActions = actionsFor(row);
-        const hasActions = hasRowActions && (Boolean(onView || onEdit || onWorkflow || onDuplicate || onDelete) || extraActions.length > 0);
+        const cardClickHandler = onRowClick ?? onView;
+        const hasMenuActions =
+          hasRowActions &&
+          (Boolean(onEdit || onWorkflow || onDuplicate || onDelete) ||
+            extraActions.length > 0);
+
+        const nonEmptySecondary = secondaryCols
+          .map((col: Column<T>) => {
+            const val = col.mobileRender
+              ? col.mobileRender(rowRecord[col.key], row)
+              : col.render
+                ? col.render(rowRecord[col.key], row)
+                : renderCellValue(rowRecord[col.key]);
+            return { col, val };
+          })
+          .filter(
+            ({ val }) => val !== null && val !== undefined && val !== "",
+          );
 
         return (
           <div
             key={row.id}
             className={cn(
-              "rounded-2xl border border-border bg-card p-4 shadow-xs transition-all space-y-3",
-              isSelected && "ring-2 ring-primary/40 bg-primary/5",
-              onRowClick && "cursor-pointer",
+              "rounded-2xl border border-border bg-card p-3.5 shadow-2xs transition-all space-y-2.5 min-w-0 max-w-full overflow-hidden",
+              isSelected && "bg-primary/5 ring-2 ring-primary/40",
+              cardClickHandler && "cursor-pointer active:scale-[0.99]",
             )}
             onClick={(e) => {
-              if (!onRowClick) return;
+              if (!cardClickHandler) return;
               const target = e.target as HTMLElement | null;
               if (
                 target?.closest(
-                  "button, input, [role='checkbox'], [data-testid^='actions-']",
+                  "button, a, input, [role='checkbox'], [role='menuitem'], [data-testid^='actions-']",
                 )
               ) {
                 return;
               }
-              onRowClick(row);
+              cardClickHandler(row);
             }}
             data-testid={`card-${row.id}`}
           >
-            {/* Header của Card: Checkbox + Tiêu đề chính + Badge */}
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5 flex-1 min-w-0">
+            {/* Header của Card: Checkbox + Tiêu đề chính + Badge + Menu ⋮ */}
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
                 {selectable && (
                   <div className="pt-0.5">
                     <Checkbox
@@ -166,127 +225,141 @@ export function MobileCardListView<T extends { id: string | number }>({
                     />
                   </div>
                 )}
-                <div className="flex-1 min-w-0">
-                  <div className="font-bold text-sm text-foreground leading-snug break-words">
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-bold leading-snug text-foreground break-words">
                     {primaryVal}
                   </div>
                 </div>
               </div>
 
-              {badgeVal && <div className="shrink-0">{badgeVal}</div>}
+              <div className="flex shrink-0 items-center gap-1 max-w-[55%]">
+                {badgeVal && (
+                  <div className="min-w-0 max-w-full overflow-hidden [&_*]:max-w-full [&_*]:truncate">
+                    {badgeVal}
+                  </div>
+                )}
+
+                {hasMenuActions ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-9 w-9 -mr-1.5 rounded-xl text-muted-foreground hover:text-foreground"
+                        data-testid={`actions-${row.id}`}
+                        aria-label="Tùy chọn"
+                      >
+                        <MoreVertical className="h-4.5 w-4.5" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      className="w-48 rounded-xl p-1.5"
+                    >
+                      {onView && (
+                        <DropdownMenuItem
+                          onClick={() => runAfterMenuClose(() => onView(row))}
+                          className="min-h-10 rounded-lg text-sm font-medium"
+                        >
+                          <Eye className="mr-2.5 h-4 w-4 text-emerald-600" />
+                          Xem chi tiết
+                        </DropdownMenuItem>
+                      )}
+                      {onEdit && (
+                        <DropdownMenuItem
+                          onClick={() => runAfterMenuClose(() => onEdit(row))}
+                          className="min-h-10 rounded-lg text-sm font-medium"
+                        >
+                          <Pencil className="mr-2.5 h-4 w-4 text-blue-600" />
+                          Chỉnh sửa
+                        </DropdownMenuItem>
+                      )}
+                      {onWorkflow && (
+                        <DropdownMenuItem
+                          onClick={() =>
+                            runAfterMenuClose(() => onWorkflow(row))
+                          }
+                          className="min-h-10 rounded-lg text-sm font-medium"
+                        >
+                          <Workflow className="mr-2.5 h-4 w-4 text-purple-600" />
+                          Quy trình
+                        </DropdownMenuItem>
+                      )}
+                      {onDuplicate && (
+                        <DropdownMenuItem
+                          onClick={() =>
+                            runAfterMenuClose(() => onDuplicate(row))
+                          }
+                          className="min-h-10 rounded-lg text-sm font-medium"
+                        >
+                          <Copy className="mr-2.5 h-4 w-4 text-slate-600" />
+                          Nhân bản
+                        </DropdownMenuItem>
+                      )}
+                      {extraActions.map((a) => {
+                        const Icon = a.icon;
+                        return (
+                          <DropdownMenuItem
+                            key={a.key}
+                            disabled={a.disabled?.(row)}
+                            onClick={() =>
+                              runAfterMenuClose(() => a.onClick(row))
+                            }
+                            className={cn(
+                              "min-h-10 rounded-lg text-sm font-medium",
+                              a.destructive &&
+                                "text-destructive focus:text-destructive",
+                            )}
+                          >
+                            {Icon && <Icon className="mr-2.5 h-4 w-4" />}
+                            {a.label}
+                          </DropdownMenuItem>
+                        );
+                      })}
+                      {onDelete && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            onClick={() =>
+                              runAfterMenuClose(() => onDelete(row))
+                            }
+                            className="min-h-10 rounded-lg text-sm font-medium text-destructive focus:text-destructive"
+                          >
+                            <Trash2 className="mr-2.5 h-4 w-4" />
+                            Xóa
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : (
+                  cardClickHandler && (
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+                  )
+                )}
+              </div>
             </div>
 
-            {/* Body của Card: Các cột phụ */}
-            {secondaryCols.length > 0 && (
-              <div className="space-y-1.5 pt-1 border-t border-border/60">
-                {secondaryCols.map((col: Column<T>) => {
-                  const val = col.mobileRender
-                    ? col.mobileRender(rowRecord[col.key], row)
-                    : col.render
-                      ? col.render(rowRecord[col.key], row)
-                      : renderCellValue(rowRecord[col.key]);
-
-                  if (val === null || val === undefined || val === "") {
-                    return null;
-                  }
-
-                  return (
-                    <div
-                      key={col.key}
-                      className="flex items-start justify-between gap-2 text-xs py-0.5"
-                    >
-                      <span className="text-muted-foreground shrink-0 font-medium">
-                        {col.label}:
-                      </span>
-                      <span className="font-medium text-foreground text-right break-words">
-                        {val}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* Footer của Card: Nút thao tác một chạm */}
-            {hasActions && (
-              <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-border/60">
-                {extraActions.map((a) => (
-                  <Button
-                    key={a.key}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={a.disabled?.(row)}
+            {/* Body của Card: Lưới 2 cột micro-label gọn gàng */}
+            {nonEmptySecondary.length > 0 && (
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2 border-t border-border/50 pt-2.5">
+                {nonEmptySecondary.map(({ col, val }) => (
+                  <div
+                    key={col.key}
                     className={cn(
-                      "h-8 px-2.5 rounded-lg text-xs font-semibold gap-1",
-                      a.destructive && "text-destructive hover:bg-destructive/10",
+                      "min-w-0",
+                      col.mobileColSpan === 2 && "col-span-2",
                     )}
-                    onClick={() => a.onClick(row)}
                   >
-                    {a.icon && <a.icon className="w-3.5 h-3.5" />}
-                    {a.label}
-                  </Button>
+                    <p className="truncate text-[11px] font-medium leading-tight text-muted-foreground">
+                      {col.mobileLabel || col.label}
+                    </p>
+                    <div className="mt-0.5 min-w-0 max-w-full overflow-hidden break-words text-xs font-semibold leading-snug text-foreground [&_*]:max-w-full! [&_.whitespace-nowrap]:whitespace-normal! [&_.whitespace-nowrap]:break-words! [&_.whitespace-nowrap]:text-left! [&_.whitespace-nowrap]:h-auto! [&_.whitespace-nowrap]:leading-snug! [&_.whitespace-nowrap]:py-0.5!">
+                      {val}
+                    </div>
+                  </div>
                 ))}
-                {onView && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1"
-                    onClick={() => onView(row)}
-                  >
-                    <Eye className="w-3.5 h-3.5 text-emerald-600" />
-                    Xem
-                  </Button>
-                )}
-                {onEdit && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1"
-                    onClick={() => onEdit(row)}
-                  >
-                    <Pencil className="w-3.5 h-3.5 text-blue-600" />
-                    Sửa
-                  </Button>
-                )}
-                {onWorkflow && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1"
-                    onClick={() => onWorkflow(row)}
-                  >
-                    <Workflow className="w-3.5 h-3.5 text-purple-600" />
-                    Quy trình
-                  </Button>
-                )}
-                {onDuplicate && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1"
-                    onClick={() => onDuplicate(row)}
-                  >
-                    <Copy className="w-3.5 h-3.5 text-slate-600" />
-                    Nhân bản
-                  </Button>
-                )}
-                {onDelete && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8 px-2.5 rounded-lg text-xs font-semibold gap-1 text-destructive hover:bg-destructive/10"
-                    onClick={() => onDelete(row)}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Xóa
-                  </Button>
-                )}
               </div>
             )}
           </div>

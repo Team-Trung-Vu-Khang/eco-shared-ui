@@ -18,12 +18,46 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useDialogContentContainer } from "@/components/ui/dialog";
+import { MobilePickerSheet } from "@/components/ui/mobile-picker-sheet";
+import { useIsMobile } from "@/hooks/use-mobile";
 
-const Select = SelectPrimitive.Root;
+const SelectMobileTitleContext = React.createContext<{
+  title: string;
+  setTitle: (title: string) => void;
+}>({
+  title: "",
+  setTitle: () => {},
+});
+
+function Select(props: React.ComponentProps<typeof SelectPrimitive.Root>) {
+  const [title, setTitle] = React.useState("");
+  const ctxValue = React.useMemo(() => ({ title, setTitle }), [title]);
+
+  return (
+    <SelectMobileTitleContext.Provider value={ctxValue}>
+      <SelectPrimitive.Root {...props} />
+    </SelectMobileTitleContext.Provider>
+  );
+}
 
 const SelectGroup = SelectPrimitive.Group;
 
-const SelectValue = SelectPrimitive.Value;
+const SelectValue = React.forwardRef<
+  React.ElementRef<typeof SelectPrimitive.Value>,
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Value>
+>(({ placeholder, ...props }, ref) => {
+  const { setTitle } = React.useContext(SelectMobileTitleContext);
+  React.useEffect(() => {
+    if (typeof placeholder === "string" && placeholder.trim()) {
+      setTitle(placeholder.trim());
+    }
+  }, [placeholder, setTitle]);
+
+  return (
+    <SelectPrimitive.Value ref={ref} placeholder={placeholder} {...props} />
+  );
+});
+SelectValue.displayName = SelectPrimitive.Value.displayName;
 
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
@@ -80,40 +114,83 @@ const SelectScrollDownButton = React.forwardRef<
 SelectScrollDownButton.displayName =
   SelectPrimitive.ScrollDownButton.displayName;
 
+export interface SelectContentProps extends React.ComponentPropsWithoutRef<
+  typeof SelectPrimitive.Content
+> {
+  /** Giao diện trên mobile (< 768px): mặc định "sheet" (Bottom Sheet), dùng "popover" cho menu siêu gọn (vd: phân trang) */
+  mobileVariant?: "sheet" | "popover";
+}
+
 const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
->(({ className, children, position = "popper", ...props }, ref) => {
-  const container = useDialogContentContainer();
+  SelectContentProps
+>(
+  (
+    {
+      className,
+      children,
+      position = "popper",
+      mobileVariant = "sheet",
+      ...props
+    },
+    ref,
+  ) => {
+    const container = useDialogContentContainer();
+    const isMobile = useIsMobile();
+    const { title } = React.useContext(SelectMobileTitleContext);
+    const isSheet = isMobile && mobileVariant === "sheet";
+    const resolvedPosition = isSheet ? "popper" : position;
 
-  return (
-    <SelectPrimitive.Portal container={container ?? undefined}>
-      <SelectPrimitive.Content
-        ref={ref}
-        className={cn(
-          "relative z-50 max-h-[--radix-select-content-available-height] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-md border bg-popover text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 origin-[--radix-select-content-transform-origin]",
-          position === "popper" &&
-            "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
-          className,
-        )}
-        position={position}
-        {...props}
+    return (
+      <SelectPrimitive.Portal
+        container={isSheet ? undefined : (container ?? undefined)}
       >
-        <SelectScrollUpButton />
-        <SelectPrimitive.Viewport
+        <SelectPrimitive.Content
+          ref={ref}
+          data-mobile-select-sheet={isSheet ? "" : undefined}
           className={cn(
-            "p-1",
-            position === "popper" &&
-              "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)]",
+            isSheet
+              ? "relative z-10 flex max-h-[75dvh] w-full max-w-none flex-col overflow-hidden rounded-t-2xl border-t bg-background p-0 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-foreground shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom [&_[role=option]]:min-h-11 [&_[role=option]]:rounded-lg [&_[role=option]]:px-3 [&_[role=option]]:py-2.5"
+              : "relative z-50 max-h-[--radix-select-content-available-height] min-w-[8rem] overflow-y-auto overflow-x-hidden rounded-md border bg-popover text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 origin-[--radix-select-content-transform-origin]",
+            !isSheet &&
+              resolvedPosition === "popper" &&
+              "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
+            className,
           )}
+          position={resolvedPosition}
+          {...props}
         >
-          {children}
-        </SelectPrimitive.Viewport>
-        <SelectScrollDownButton />
-      </SelectPrimitive.Content>
-    </SelectPrimitive.Portal>
-  );
-});
+          {isSheet && (
+            <>
+              <div
+                aria-hidden="true"
+                className="mx-auto mb-2 h-1.5 w-12 shrink-0 rounded-full bg-slate-300/80"
+              />
+              {title && (
+                <div className="border-b px-4 pb-2.5 pt-0.5 text-sm font-semibold leading-snug text-foreground">
+                  {title}
+                </div>
+              )}
+            </>
+          )}
+          {!isSheet && <SelectScrollUpButton />}
+          <SelectPrimitive.Viewport
+            className={cn(
+              isSheet ? "p-2" : "p-1",
+              isSheet
+                ? "h-auto max-h-[calc(75dvh-5rem)] w-full overflow-y-auto"
+                : resolvedPosition === "popper" &&
+                    "h-[var(--radix-select-trigger-height)] w-full min-w-[var(--radix-select-trigger-width)]",
+            )}
+          >
+            {children}
+          </SelectPrimitive.Viewport>
+          {!isSheet && <SelectScrollDownButton />}
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    );
+  },
+);
 SelectContent.displayName = SelectPrimitive.Content.displayName;
 
 const SelectLabel = React.forwardRef<
@@ -207,6 +284,7 @@ export function AutoCompleteSelect({
   className,
 }: AutoCompleteSelectProps) {
   const [open, setOpen] = React.useState(false);
+  const isMobile = useIsMobile();
 
   // Vietnamese accent-insensitive filter
   const commandFilter = (
@@ -243,70 +321,112 @@ export function AutoCompleteSelect({
     onChange("");
   };
 
+  const triggerButton = (
+    <Button
+      type="button"
+      variant="outline"
+      role="combobox"
+      aria-expanded={open}
+      disabled={disabled}
+      onClick={isMobile ? () => setOpen(true) : undefined}
+      className={cn(
+        "w-full justify-between px-3 py-2 h-9 group",
+        "text-sm font-normal shadow-sm border-input bg-transparent",
+        !value && "text-muted-foreground",
+        disabled && "cursor-not-allowed opacity-50",
+        className,
+      )}
+    >
+      <span className="truncate">
+        {selectedOption ? selectedOption.label : placeholder}
+      </span>
+      <div className="flex items-center">
+        {clearable && value && !disabled && (
+          <div
+            role="button"
+            onClick={handleClear}
+            className="mr-2 rounded-full p-0.5 hover:bg-muted opacity-60 hover:opacity-100 transition-all cursor-pointer hidden md:group-hover:block"
+          >
+            <X className="h-3 w-3" />
+          </div>
+        )}
+        <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+      </div>
+    </Button>
+  );
+
+  const commandContent = (
+    <Command filter={commandFilter}>
+      {autocomplete && <CommandInput placeholder={searchPlaceholder} />}
+      <CommandList className={isMobile ? "max-h-[55dvh]" : undefined}>
+        <CommandEmpty>{emptyText}</CommandEmpty>
+        <CommandGroup>
+          {options.map((option) => (
+            <CommandItem
+              key={option.value}
+              value={option.label}
+              keywords={[option.value, ...(option.keywords || [])]}
+              onSelect={() => {
+                onChange(option.value === value ? "" : option.value);
+                setOpen(false);
+              }}
+              className={isMobile ? "min-h-11 py-2.5" : undefined}
+            >
+              <Check
+                className={cn(
+                  "mr-2 h-4 w-4",
+                  value === option.value ? "opacity-100" : "opacity-0",
+                )}
+              />
+              {option.label}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  );
+
+  if (isMobile) {
+    return (
+      <>
+        {triggerButton}
+        <MobilePickerSheet
+          open={open}
+          onOpenChange={setOpen}
+          title={placeholder}
+          onClear={
+            clearable && value && !disabled
+              ? () => {
+                  onChange("");
+                  setOpen(false);
+                }
+              : undefined
+          }
+          footer={
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 w-full rounded-xl font-semibold"
+              onClick={() => setOpen(false)}
+            >
+              Đóng
+            </Button>
+          }
+        >
+          {commandContent}
+        </MobilePickerSheet>
+      </>
+    );
+  }
+
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          disabled={disabled}
-          className={cn(
-            "w-full justify-between px-3 py-2 h-9 group",
-            "text-sm font-normal shadow-sm border-input bg-transparent",
-            !value && "text-muted-foreground",
-            disabled && "cursor-not-allowed opacity-50",
-            className,
-          )}
-        >
-          <span className="truncate">
-            {selectedOption ? selectedOption.label : placeholder}
-          </span>
-          <div className="flex items-center">
-            {clearable && value && !disabled && (
-              <div
-                role="button"
-                onClick={handleClear}
-                className="mr-2 rounded-full p-0.5 hover:bg-muted opacity-60 hover:opacity-100 transition-all cursor-pointer hidden group-hover:block"
-              >
-                <X className="h-3 w-3" />
-              </div>
-            )}
-            <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
-          </div>
-        </Button>
-      </PopoverTrigger>
+      <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
       <PopoverContent
         className="w-[--radix-popover-trigger-width] p-0 z-[9999]"
         align="start"
       >
-        <Command filter={commandFilter}>
-          {autocomplete && <CommandInput placeholder={searchPlaceholder} />}
-          <CommandList>
-            <CommandEmpty>{emptyText}</CommandEmpty>
-            <CommandGroup>
-              {options.map((option) => (
-                <CommandItem
-                  key={option.value}
-                  value={option.label}
-                  keywords={[option.value, ...(option.keywords || [])]}
-                  onSelect={() => {
-                    onChange(option.value === value ? "" : option.value);
-                    setOpen(false);
-                  }}
-                >
-                  <Check
-                    className={cn(
-                      "mr-2 h-4 w-4",
-                      value === option.value ? "opacity-100" : "opacity-0",
-                    )}
-                  />
-                  {option.label}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
+        {commandContent}
       </PopoverContent>
     </Popover>
   );

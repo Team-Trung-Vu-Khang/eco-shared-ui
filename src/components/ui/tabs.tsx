@@ -7,17 +7,27 @@ const Tabs = TabsPrimitive.Root
 
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, ...props }, ref) => (
-  <TabsPrimitive.List
-    ref={ref}
-    className={cn(
-      "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
-      className
-    )}
-    {...props}
-  />
-))
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.List> & {
+    /** Tự động cho phép cuộn ngang trên mobile (< 768px) nếu không dùng CSS grid */
+    scrollableOnMobile?: boolean
+  }
+>(({ className, scrollableOnMobile = true, ...props }, ref) => {
+  const usesGrid = typeof className === "string" && /\bgrid\b/.test(className)
+
+  return (
+    <TabsPrimitive.List
+      ref={ref}
+      className={cn(
+        "inline-flex h-9 items-center justify-center rounded-lg bg-muted p-1 text-muted-foreground",
+        scrollableOnMobile &&
+          !usesGrid &&
+          "max-w-full flex-nowrap justify-start overflow-x-auto no-scrollbar *:shrink-0 *:whitespace-nowrap md:justify-center md:overflow-visible",
+        className
+      )}
+      {...props}
+    />
+  )
+})
 TabsList.displayName = TabsPrimitive.List.displayName
 
 const TabsTrigger = React.forwardRef<

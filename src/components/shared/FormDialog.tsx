@@ -7,6 +7,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 
 interface FormDialogProps {
@@ -34,6 +36,8 @@ export function FormDialog({
   size = "md",
   maxWidth,
 }: FormDialogProps) {
+  const isMobile = useIsMobile();
+
   const sizeClasses = {
     sm: "max-w-sm",
     md: "max-w-md",
@@ -48,16 +52,21 @@ export function FormDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className={maxWidth || sizeClasses[size]}
+        className={cn(!isMobile && (maxWidth || sizeClasses[size]))}
         data-testid="form-dialog"
         {...contentAriaProps}
       >
-        <DialogHeader>
+        <DialogHeader className={cn(isMobile && "pr-6 text-left")}>
           <DialogTitle className="font-display">{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
-        <div className="py-4">{children}</div>
-        <DialogFooter>
+        <div className="py-3 sm:py-4">{children}</div>
+        <DialogFooter
+          className={cn(
+            isMobile &&
+              "sticky -bottom-4 z-10 -mx-4 flex-col-reverse gap-2 border-t bg-background px-4 pt-3 pb-1 *:w-full *:min-h-11",
+          )}
+        >
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
@@ -71,7 +80,7 @@ export function FormDialog({
             disabled={loading}
             data-testid="submit-btn"
           >
-            {loading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {submitLabel}
           </Button>
         </DialogFooter>

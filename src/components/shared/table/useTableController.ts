@@ -97,7 +97,7 @@ export function useTableController<T extends { id: string | number }>({
   filters = [],
   onFilterClick,
   filterCount = 0,
-  enableMobileCard = false,
+  enableMobileCard = true,
   renderMobileCard,
   mobileBreakpoint = 768,
 }: DataTableProps<T>): TableControllerReturn<T> {

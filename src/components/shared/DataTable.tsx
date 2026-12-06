@@ -33,14 +33,18 @@ export function DataTable<T extends { id: string | number }>(
 ) {
   const controller = useTableController(props);
 
-  // Opt-in check: Chỉ bật Mobile Card khi trang chủ động kích hoạt enableMobileCard hoặc truyền renderMobileCard
+  // Mặc định bật Mobile Card trên màn hình nhỏ trừ khi trang chủ động tắt (enableMobileCard={false})
   const shouldRenderMobileCard = Boolean(
-    (props.enableMobileCard || props.renderMobileCard) && controller.isMobile,
+    (props.enableMobileCard !== false || props.renderMobileCard) &&
+      controller.isMobile,
   );
 
   return (
-    <div className="space-y-4">
-      <TableToolbar controller={controller} />
+    <div className="space-y-3 sm:space-y-4">
+      <TableToolbar
+        controller={controller}
+        isMobileCardMode={shouldRenderMobileCard}
+      />
       {shouldRenderMobileCard ? (
         <MobileCardListView controller={controller} />
       ) : (

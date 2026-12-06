@@ -3,6 +3,8 @@ import type React from "react";
 export interface Column<T, V = any> {
   key: string;
   label: string;
+  /** Nhãn ngắn gọn hiển thị trên Mobile Card (mặc định dùng `label`) */
+  mobileLabel?: string;
   render?: (value: V, row: T) => React.ReactNode;
   sortable?: boolean;
   width?: string;
@@ -23,6 +25,10 @@ export interface Column<T, V = any> {
    * Tùy chỉnh hiển thị riêng cho ô dữ liệu trên mobile card nếu khác desktop
    */
   mobileRender?: (value: V, row: T) => React.ReactNode;
+  /**
+   * Số cột chiếm trên lưới 2 cột của Mobile Card (1: nửa card, 2: toàn bộ chiều rộng card)
+   */
+  mobileColSpan?: 1 | 2;
 }
 
 export interface TableFilterOption {
@@ -117,8 +123,8 @@ export interface DataTableProps<T> {
   filterCount?: number;
 
   /**
-   * Tùy chọn opt-in hiển thị Card View trên mobile (Mặc định: false - đảm bảo tương thích ngược 100%).
-   * Chỉ khi bật true, giao diện mobile mới chuyển sang dạng danh sách thẻ Card.
+   * Tự động hiển thị Card View trên mobile (Mặc định: true).
+   * Truyền `false` nếu muốn giữ bảng cuộn ngang trên mobile (vd: bảng ma trận số liệu).
    */
   enableMobileCard?: boolean;
   /**

@@ -119,7 +119,7 @@ export function TablePagination<T extends { id: string | number }>({
             <SelectTrigger className="h-8 w-[70px] text-xs">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
+            <SelectContent mobileVariant="popover">
               {[5, 10, 20, 50].map((size) => (
                 <SelectItem key={size} value={String(size)}>
                   {size}

@@ -8,6 +8,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { cn } from "@/lib/utils";
 
 export interface DeleteDialogProps {
   open: boolean;
@@ -28,15 +30,26 @@ export function DeleteDialog({
   loading = false,
   isPending,
 }: DeleteDialogProps) {
+  const isMobile = useIsMobile();
   const isLoading = isPending !== undefined ? isPending : loading;
+
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent data-testid="delete-dialog">
-        <AlertDialogHeader>
+      <AlertDialogContent
+        mobileVariant="dialog"
+        className="max-w-md"
+        data-testid="delete-dialog"
+      >
+        <AlertDialogHeader className={cn(isMobile && "text-left")}>
           <AlertDialogTitle className="font-display">{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        <AlertDialogFooter>
+        <AlertDialogFooter
+          className={cn(
+            isMobile &&
+              "mt-2 grid grid-cols-2 gap-2.5 *:mt-0 *:h-10 *:w-full",
+          )}
+        >
           <AlertDialogCancel disabled={isLoading} data-testid="delete-cancel">
             Hủy
           </AlertDialogCancel>
