@@ -355,20 +355,29 @@
   }
 }
 
-/* Keyboard-aware bottom sheets inside MeviCenterApp WebView */
-html[data-keyboard-open="true"]
-  :is([data-sheet-side="bottom"], [vaul-drawer], [role="dialog"][class*="bottom-0"]) {
-  bottom: var(--keyboard-height, 0px) !important;
-  max-height: calc(100dvh - var(--keyboard-height, 0px) - 16px) !important;
-  transition: bottom 0.2s ease-out, max-height 0.2s ease-out;
-}
+/* Keyboard-aware bottom sheets inside MeviCenterApp WebView.
+   Đặt trong @layer base để !important luôn thắng Tailwind v4 @layer utilities (vd. bottom-0!, max-h-[90dvh]!). */
+@layer base {
+  html[data-keyboard-open="true"]
+    :is([data-sheet-side="bottom"], [vaul-drawer], [role="dialog"][class*="bottom-0"]:not([class*="h-dvh"])) {
+    bottom: var(--keyboard-height, 0px) !important;
+    max-height: calc(100dvh - var(--keyboard-height, 0px) - 16px) !important;
+    transition: bottom 0.2s ease-out, max-height 0.2s ease-out;
+  }
 
-html[data-keyboard-open="true"]
-  [data-radix-popper-content-wrapper]:has(> [data-mobile-select-sheet]) {
-  bottom: var(--keyboard-height, 0px) !important;
-}
+  html[data-keyboard-open="true"] [role="dialog"][class*="h-dvh"] {
+    bottom: var(--keyboard-height, 0px) !important;
+    height: calc(100dvh - var(--keyboard-height, 0px)) !important;
+    transition: height 0.2s ease-out;
+  }
 
-html[data-keyboard-open="true"]
-  [data-radix-popper-content-wrapper] > [data-mobile-select-sheet] {
-  max-height: calc(100dvh - var(--keyboard-height, 0px) - 16px) !important;
+  html[data-keyboard-open="true"]
+    [data-radix-popper-content-wrapper]:has(> [data-mobile-select-sheet]) {
+    bottom: var(--keyboard-height, 0px) !important;
+  }
+
+  html[data-keyboard-open="true"]
+    [data-radix-popper-content-wrapper] > [data-mobile-select-sheet] {
+    max-height: calc(100dvh - var(--keyboard-height, 0px) - 16px) !important;
+  }
 }

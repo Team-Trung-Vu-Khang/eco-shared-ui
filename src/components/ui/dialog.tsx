@@ -39,7 +39,7 @@ const DialogOverlay = React.forwardRef<
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 const MOBILE_SHEET_OVERRIDE_CLASSES = cn(
-  "inset-x-0! bottom-0! top-auto! left-0! right-0! w-full! max-w-none! max-h-[90dvh]!",
+  "inset-x-0! bottom-[var(--keyboard-height,0px)]! top-auto! left-0! right-0! w-full! max-w-none! max-h-[min(90dvh,calc(100dvh-var(--keyboard-height,0px)-16px))]!",
   "translate-x-0! translate-y-0! rounded-t-2xl! rounded-b-none!",
   "data-[state=open]:animate-in data-[state=closed]:animate-out",
   "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
@@ -108,6 +108,7 @@ const DialogContent = React.forwardRef<
         <DialogContentContainerContext.Provider value={container}>
           <DialogPrimitive.Content
             ref={composedRef}
+            data-sheet-side={isSheet ? "bottom" : undefined}
             className={cn(
               isSheet
                 ? "fixed z-50 grid w-full gap-4 border bg-background p-4 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))] max-h-[90dvh] overflow-y-auto overscroll-contain shadow-lg duration-200"
